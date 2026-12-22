@@ -53,5 +53,31 @@ services:
 
     command: ["sleep", "infinity"]
 
+
+  dbt:
+    build:
+      context: ./dbt
+      dockerfile: Dockerfile
+
+    container_name: datagram-dbt
+
+    working_dir: /usr/app/dbt
+
+    volumes:
+      - ./dbt:/usr/app/dbt
+
+    environment:
+      DBT_HOST: postgres
+      DBT_PORT: 5432
+      DBT_DATABASE: datagram
+      DBT_USER: datagram
+      DBT_PASSWORD: datagram_password
+      DBT_SCHEMA: analytics
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    command: ["sleep", "infinity"]
 volumes:
   postgres_data:

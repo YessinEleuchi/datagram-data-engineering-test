@@ -1,0 +1,49 @@
+version: 2
+
+sources:
+  - name: scraping
+    schema: scraping
+
+    tables:
+      - name: raw_data
+
+        description: >
+          Validated product observations loaded from
+          Tunisianet crawler runs.
+
+        columns:
+          - name: id
+            description: Internal raw_data row identifier.
+
+          - name: run_id
+            description: Identifier of the scrape run.
+
+          - name: product_id
+            description: Tunisianet product identifier.
+
+          - name: name
+            description: Product name as received from source.
+
+          - name: price
+            description: Current product price.
+
+          - name: price_old
+            description: Previous promotional price when available.
+
+          - name: brand
+            description: Product brand from source.
+
+          - name: rank
+            description: Product position in the complete category listing.
+
+          - name: image_url
+            description: Source image URL.
+
+          - name: product_url
+            description: Source product URL.
+
+          - name: created
+            description: Time when the product observation was collected.
+
+          - name: loaded_at
+            description: Time when the row was loaded into PostgreSQL.

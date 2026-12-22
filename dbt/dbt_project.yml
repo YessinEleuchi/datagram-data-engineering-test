@@ -1,0 +1,32 @@
+name: "datagram"
+version: "1.0.0"
+
+config-version: 2
+
+profile: "datagram"
+
+model-paths:
+  - "models"
+
+snapshot-paths:
+  - "snapshots"
+
+seed-paths:
+  - "seeds"
+
+test-paths:
+  - "tests"
+
+target-path: "target"
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  datagram:
+    staging:
+      +materialized: view
+
+    marts:
+      +materialized: table
