@@ -1,0 +1,47 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated crawler data
+data/runs/*
+!data/runs/.gitkeep
+
+data/rejects/*
+!data/rejects/.gitkeep
+
+# Logs
+logs/*
+!logs/.gitkeep
+
+# dbt generated files
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+
+# PostgreSQL dumps generated during development
+*.dump
+*.sql.gz
+
+# Temporary files
+*.tmp
+*.temp

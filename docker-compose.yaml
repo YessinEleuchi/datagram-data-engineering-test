@@ -22,7 +22,6 @@ services:
       timeout: 5s
       retries: 10
 
-
   pipeline:
     build:
       context: .
@@ -42,10 +41,17 @@ services:
       DATABASE_USER: datagram
       DATABASE_PASSWORD: datagram_password
 
+      CATEGORY_URL: ${CATEGORY_URL}
+      CRAWLER_CONCURRENCY: ${CRAWLER_CONCURRENCY:-5}
+      REQUESTS_PER_SECOND: ${REQUESTS_PER_SECOND:-2}
+      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-20}
+      MAX_RETRIES: ${MAX_RETRIES:-4}
+
     depends_on:
       postgres:
         condition: service_healthy
 
     command: ["sleep", "infinity"]
+
 volumes:
   postgres_data:
