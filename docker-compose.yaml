@@ -22,5 +22,30 @@ services:
       timeout: 5s
       retries: 10
 
+
+  pipeline:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: datagram-pipeline
+
+    working_dir: /app
+
+    volumes:
+      - .:/app
+
+    environment:
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: datagram
+      DATABASE_USER: datagram
+      DATABASE_PASSWORD: datagram_password
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    command: ["sleep", "infinity"]
 volumes:
   postgres_data:
