@@ -50,6 +50,37 @@ def find_duplicates(
     }
 
 
+def show_duplicate_name_details(
+    products: list[dict],
+):
+    grouped = defaultdict(list)
+
+    for product in products:
+        grouped[
+            product["name"]
+        ].append(product)
+
+    duplicates = {
+        name: items
+        for name, items in grouped.items()
+        if len(items) > 1
+    }
+
+    for name, items in list(
+        duplicates.items()
+    )[:10]:
+        print()
+        print(f"Name: {name}")
+
+        for product in items:
+            print(
+                f"  id={product['id']} "
+                f"price={product['price']} "
+                f"brand={product['brand']} "
+                f"url={product['productUrl']}"
+            )
+
+
 def analyze_brands(
     products: list[dict],
 ):
@@ -73,35 +104,31 @@ def analyze_brands(
         if len(values) > 1
     }
 
-def show_duplicate_name_details(
+
+def analyze_name_formatting(
     products: list[dict],
 ):
-    grouped = defaultdict(list)
+    issues = []
 
     for product in products:
-        grouped[product["name"]].append(
-            product
+        name = (
+            product.get("name")
+            or ""
         )
 
-    duplicates = {
-        name: items
-        for name, items in grouped.items()
-        if len(items) > 1
-    }
-
-    for name, items in list(
-        duplicates.items()
-    )[:10]:
-        print()
-        print(f"Name: {name}")
-
-        for product in items:
-            print(
-                f"  id={product['id']} "
-                f"price={product['price']} "
-                f"brand={product['brand']} "
-                f"url={product['productUrl']}"
+        if (
+            name.startswith("Écran")
+            or name.startswith("Ecran")
+            or name.startswith("ECRAN")
+        ):
+            issues.append(
+                {
+                    "id": product["id"],
+                    "name": name,
+                }
             )
+
+    return issues
 
 
 def main():
@@ -110,6 +137,10 @@ def main():
     print(
         f"Products: {len(products)}"
     )
+
+    # --------------------------------------------------
+    # Duplicate IDs
+    # --------------------------------------------------
 
     print(
         "\n--- DUPLICATE IDs ---"
@@ -122,6 +153,10 @@ def main():
 
     print(duplicate_ids)
 
+    # --------------------------------------------------
+    # Duplicate URLs
+    # --------------------------------------------------
+
     print(
         "\n--- DUPLICATE URLs ---"
     )
@@ -133,6 +168,10 @@ def main():
 
     print(duplicate_urls)
 
+    # --------------------------------------------------
+    # Duplicate names
+    # --------------------------------------------------
+
     print(
         "\n--- DUPLICATE NAMES ---"
     )
@@ -143,18 +182,22 @@ def main():
     )
 
     print(
-    "\n--- DUPLICATE NAME DETAILS ---"
-)
+        list(
+            duplicate_names.items()
+        )[:20]
+    )
+
+    print(
+        "\n--- DUPLICATE NAME DETAILS ---"
+    )
 
     show_duplicate_name_details(
         products
     )
 
-    print(
-        list(
-            duplicate_names.items()
-        )[:20]
-    )
+    # --------------------------------------------------
+    # Brand variations
+    # --------------------------------------------------
 
     print(
         "\n--- BRAND VARIATIONS ---"
@@ -165,6 +208,35 @@ def main():
     )
 
     print(brand_variations)
+
+    # --------------------------------------------------
+    # Name formatting issues
+    # --------------------------------------------------
+
+    print(
+        "\n--- NAME FORMATTING ISSUES ---"
+    )
+
+    name_formatting = (
+        analyze_name_formatting(
+            products
+        )
+    )
+
+    for product in name_formatting[:15]:
+        print(
+            f"id={product['id']} "
+            f"name={product['name']}"
+        )
+
+    print(
+        f"Total formatting examples: "
+        f"{len(name_formatting)}"
+    )
+
+    # --------------------------------------------------
+    # Missing values
+    # --------------------------------------------------
 
     print(
         "\n--- MISSING VALUES ---"
@@ -188,8 +260,13 @@ def main():
         ]
 
         print(
-            f"{field}: {len(missing)}"
+            f"{field}: "
+            f"{len(missing)}"
         )
+
+    # --------------------------------------------------
+    # Suspicious old prices
+    # --------------------------------------------------
 
     print(
         "\n--- SUSPICIOUS OLD PRICES ---"
@@ -204,15 +281,22 @@ def main():
         <= product["price"]
     ]
 
+    if not suspicious_old_prices:
+        print("None")
+
     for product in (
         suspicious_old_prices[:20]
     ):
         print(
-            product["id"],
-            product["name"],
-            product["price"],
-            product["priceOld"],
+            f"id={product['id']} "
+            f"price={product['price']} "
+            f"priceOld={product['priceOld']} "
+            f"name={product['name']}"
         )
+
+    # --------------------------------------------------
+    # Extreme prices
+    # --------------------------------------------------
 
     print(
         "\n--- EXTREME PRICES ---"
