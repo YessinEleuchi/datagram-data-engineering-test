@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: datagram-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: datagram
+      POSTGRES_USER: datagram
+      POSTGRES_PASSWORD: datagram_password
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./ingestion/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datagram -d datagram"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
