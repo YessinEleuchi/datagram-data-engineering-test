@@ -21,7 +21,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
   pipeline:
     build:
       context: .
@@ -47,26 +46,6 @@ services:
       REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-20}
       MAX_RETRIES: ${MAX_RETRIES:-4}
 
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-    command: ["sleep", "infinity"]
-
-
-  dbt:
-    build:
-      context: ./dbt
-      dockerfile: Dockerfile
-
-    container_name: datagram-dbt
-
-    working_dir: /usr/app/dbt
-
-    volumes:
-      - ./dbt:/usr/app/dbt
-
-    environment:
       DBT_HOST: postgres
       DBT_PORT: 5432
       DBT_DATABASE: datagram
