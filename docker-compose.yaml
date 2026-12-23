@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-datagram}
 
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -47,7 +47,7 @@ services:
       DATABASE_PORT: 5432
       DATABASE_NAME: ${POSTGRES_DB:-datagram}
       DATABASE_USER: ${POSTGRES_USER:-datagram}
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-datagram}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
 
       # Crawler
       CATEGORY_URL: ${CATEGORY_URL:-https://www.tunisianet.com.tn/701-ordinateur-de-bureau}
