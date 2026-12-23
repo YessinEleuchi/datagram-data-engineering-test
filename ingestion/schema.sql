@@ -3,7 +3,8 @@ CREATE SCHEMA IF NOT EXISTS scraping;
 CREATE TABLE IF NOT EXISTS scraping.scrape_runs (
     run_id UUID PRIMARY KEY,
     source_url TEXT NOT NULL,
-    status VARCHAR(20) NOT NULL,
+    status VARCHAR(20) NOT NULL
+        CHECK (status IN ('running', 'success', 'failed')),
     started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at TIMESTAMP,
 
@@ -14,8 +15,14 @@ CREATE TABLE IF NOT EXISTS scraping.scrape_runs (
 
     output_file TEXT,
     reject_file TEXT,
+    file_hash VARCHAR(64),
     error_message TEXT
 );
+
+-- A file can be loaded only once, whatever happens to its run afterwards.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_scrape_runs_loaded_file_hash
+ON scraping.scrape_runs (file_hash)
+WHERE records_loaded > 0;
 
 CREATE TABLE IF NOT EXISTS scraping.raw_data (
     id BIGSERIAL PRIMARY KEY,
@@ -28,7 +35,7 @@ CREATE TABLE IF NOT EXISTS scraping.raw_data (
     price NUMERIC(12,2) NOT NULL,
     price_old NUMERIC(12,2),
 
-    brand TEXT,
+    brand TEXT NOT NULL,
 
     rank INTEGER NOT NULL,
 
