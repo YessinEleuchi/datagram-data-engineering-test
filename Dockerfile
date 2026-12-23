@@ -7,7 +7,9 @@ ENV PIP_NO_CACHE_DIR=1
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends cron \
+    && apt-get install -y --no-install-recommends \
+        cron \
+        git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
