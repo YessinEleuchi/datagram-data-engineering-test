@@ -75,7 +75,7 @@ jobs:
           docker compose --env-file .env.example run \
             --rm \
             --no-deps \
-            --no-build \
+            --pull never \
             -T pipeline \
             python -m pytest -q
 
@@ -91,7 +91,7 @@ jobs:
           docker compose --env-file .env.example run \
             --rm \
             --no-deps \
-            --no-build \
+            --pull never \
             -T pipeline \
             dbt debug \
               --project-dir /app/dbt \
