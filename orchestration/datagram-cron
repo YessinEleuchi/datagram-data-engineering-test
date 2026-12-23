@@ -1,1 +1,0 @@
-* * * * * root cd /app && /usr/local/bin/python -m orchestration.run_pipeline >> /app/logs/cron.log 2>&1
