@@ -2,11 +2,15 @@ import asyncio
 from datetime import datetime
 
 import httpx
+import pytest
 
 from crawler import crawler
 from crawler.config import CrawlerConfig
 from crawler.parser import parse_price, parse_products
-from crawler.quality import run_quality_checks
+from crawler.quality import (
+    check_rejection_rate,
+    run_quality_checks,
+)
 from crawler.run import validate_products
 
 
@@ -128,3 +132,231 @@ def test_quality_checks():
     assert failed_checks(100, failed_pages=2, total_pages=5) == ["failed_pages"]
     assert failed_checks(100, previous_count=200) == ["product_count_change"]
     assert failed_checks(0) == ["non_empty"]
+
+
+
+def test_first_page_failure_fallback(monkeypatch):
+    calls = {}
+
+    def handler(request):
+        page = int(request.url.params.get("page", 1))
+        calls[page] = calls.get(page, 0) + 1
+
+        # Page 1 permanently fails.
+        if page == 1:
+            return httpx.Response(500)
+
+        links = "".join(
+            f"<a>{n}</a>"
+            for n in (1, 2, 3)
+        )
+
+        return httpx.Response(
+            200,
+            text=card(page * 10)
+            + card(page * 10 + 1)
+            + f'<div class="pagination">{links}</div>',
+        )
+
+    products, pages = crawl(monkeypatch, handler)
+
+    # Page 1 exhausts its retries.
+    # Pages 2 and 3 are fetched only once.
+    assert calls == {1: 3, 2: 1, 3: 1}
+
+    assert len(pages) == 3
+
+    assert [
+        page.page_number
+        for page in pages
+        if page.error
+    ] == [1]
+
+    assert len(products) == 4
+
+    # Original ranks must be preserved.
+    assert [
+        product["rank"]
+        for product in products
+    ] == [3, 4, 5, 6]
+
+
+def test_first_two_pages_failure(monkeypatch):
+    calls = {}
+
+    def handler(request):
+        page = int(request.url.params.get("page", 1))
+        calls[page] = calls.get(page, 0) + 1
+
+        return httpx.Response(500)
+
+    with pytest.raises(
+        RuntimeError,
+        match="Pagination discovery failed",
+    ):
+        crawl(monkeypatch, handler)
+
+    assert calls == {1: 3, 2: 3}
+
+
+def test_ranks_with_incomplete_last_page(monkeypatch):
+    def handler(request):
+        page = int(request.url.params.get("page", 1))
+
+        # First page permanently fails.
+        if page == 1:
+            return httpx.Response(500)
+
+        links = "".join(
+            f"<a>{n}</a>"
+            for n in (1, 2, 3, 4)
+        )
+
+        # Standard page size is 3.
+        # Last page contains only one product.
+        count = 1 if page == 4 else 3
+
+        html = "".join(
+            card(page * 10 + index)
+            for index in range(count)
+        )
+
+        return httpx.Response(
+            200,
+            text=html
+            + f'<div class="pagination">{links}</div>',
+        )
+
+    products, pages = crawl(monkeypatch, handler)
+
+    assert len(pages) == 4
+
+    assert len(products) == 7
+
+    assert [
+        product["rank"]
+        for product in products
+    ] == [4, 5, 6, 7, 8, 9, 10]
+
+
+def test_pagination_discovery_failure(monkeypatch):
+    def handler(request):
+        page = int(request.url.params.get("page", 1))
+
+        if page == 1:
+            return httpx.Response(500)
+
+        # Page 2 returns products but no pagination.
+        return httpx.Response(
+            200,
+            text=card(20) + card(21),
+        )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Unable to reliably determine pagination",
+    ):
+        crawl(monkeypatch, handler)
+
+
+
+def test_rejection_rate_no_rejections():
+    result = check_rejection_rate(
+        extracted=100,
+        rejected=0,
+    )
+
+    assert result.passed
+
+
+def test_rejection_rate_below_threshold():
+    result = check_rejection_rate(
+        extracted=100,
+        rejected=5,
+    )
+
+    assert result.passed
+
+
+def test_rejection_rate_at_threshold():
+    result = check_rejection_rate(
+        extracted=100,
+        rejected=10,
+    )
+
+    assert result.passed
+
+
+
+def test_rejection_rate_above_threshold():
+    result = check_rejection_rate(
+        extracted=400,
+        rejected=100,
+    )
+
+    assert not result.passed
+    assert result.name == "rejection_rate"
+
+
+def test_rejection_rate_invalid_counts():
+    assert not check_rejection_rate(
+        extracted=0,
+        rejected=0,
+    ).passed
+
+    assert not check_rejection_rate(
+        extracted=10,
+        rejected=20,
+    ).passed
+
+    assert not check_rejection_rate(
+        extracted=100,
+        rejected=-1,
+    ).passed
+
+
+def test_rejection_rate_invalid_threshold():
+    with pytest.raises(ValueError):
+        check_rejection_rate(
+            extracted=100,
+            rejected=5,
+            threshold=1.5,
+        )
+
+
+def test_quality_checks_reject_massive_rejections():
+    products = [
+        {
+            "id": n,
+            "rank": n,
+            "price": 100.0,
+        }
+        for n in range(1, 301)
+    ]
+
+    results = run_quality_checks(
+        products=products,
+        failed_pages=0,
+        total_pages=10,
+        previous_count=400,
+        extracted=400,
+        rejected=100,
+        max_rejection_rate=0.10,
+    )
+
+    failed = [
+        result.name
+        for result in results
+        if not result.passed
+    ]
+
+    assert failed == ["rejection_rate"]
+    
+def test_rejection_rate_custom_threshold():
+    result = check_rejection_rate(
+        extracted=100,
+        rejected=15,
+        threshold=0.20,
+    )
+
+    assert result.passed
