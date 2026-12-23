@@ -150,15 +150,50 @@ def check_product_count_change(
         ),
     )
 
+def check_rejection_rate(
+    extracted: int,
+    rejected: int,
+    threshold: float = 0.10,
+) -> QualityCheckResult:
+
+    if not 0 <= threshold <= 1:
+        raise ValueError(
+            "Rejection threshold must be between 0 and 1"
+        )
+
+    if extracted <= 0 or not 0 <= rejected <= extracted:
+        return QualityCheckResult(
+            name="rejection_rate",
+            passed=False,
+            message=(
+                f"Invalid counts: extracted={extracted}, "
+                f"rejected={rejected}"
+            ),
+        )
+
+    rejection_rate = rejected / extracted
+
+    return QualityCheckResult(
+        name="rejection_rate",
+        passed=rejection_rate <= threshold,
+        message=(
+            f"Rejected={rejected}/{extracted}, "
+            f"rate={rejection_rate:.2%}, "
+            f"threshold={threshold:.2%}"
+        ),
+    )
 
 def run_quality_checks(
     products: list[dict],
     failed_pages: int = 0,
     total_pages: int = 0,
     previous_count: int | None = None,
+    extracted: int | None = None,
+    rejected: int = 0,
+    max_rejection_rate: float = 0.10,
 ) -> list[QualityCheckResult]:
 
-    return [
+    results = [
         check_non_empty(products),
         check_prices(products),
         check_unique_ids(products),
@@ -172,3 +207,14 @@ def run_quality_checks(
             previous_count=previous_count,
         ),
     ]
+
+    if extracted is not None:
+        results.append(
+            check_rejection_rate(
+                extracted=extracted,
+                rejected=rejected,
+                threshold=max_rejection_rate,
+            )
+        )
+
+    return results

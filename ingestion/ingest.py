@@ -74,8 +74,12 @@ def check_products(
     source_url: str,
     failed_pages: int = 0,
     total_pages: int = 0,
+    extracted: int | None = None,
+    rejected: int = 0,
+    max_rejection_rate: float = 0.10,
 ) -> None:
     """Run the pre-load checks and raise if one of them fails."""
+
     results = run_quality_checks(
         products=products,
         failed_pages=failed_pages,
@@ -83,6 +87,9 @@ def check_products(
         previous_count=get_previous_count(
             source_url
         ),
+        extracted=extracted,
+        rejected=rejected,
+        max_rejection_rate=max_rejection_rate,
     )
 
     for result in results:
@@ -103,7 +110,6 @@ def check_products(
             "Quality checks failed: "
             + ", ".join(failed)
         )
-
 
 def insert_products(
     run_id: uuid.UUID,

@@ -98,11 +98,17 @@ def main() -> None:
 
         step = "checks"
         log("Step: checks")
+
         check_products(
             products=products,
             source_url=source_url,
             failed_pages=output.failed_pages,
             total_pages=output.total_pages,
+            extracted=output.extracted,
+            rejected=output.rejected,
+            max_rejection_rate=float(
+                os.getenv("MAX_REJECTION_RATE", "0.10")
+            ),
         )
 
         step = "ingest"
