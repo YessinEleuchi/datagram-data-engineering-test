@@ -6,7 +6,6 @@ sources:
 
     tables:
       - name: raw_data
-
         description: >
           Validated product observations loaded from
           Tunisianet crawler runs.
@@ -47,3 +46,20 @@ sources:
 
           - name: loaded_at
             description: Time when the row was loaded into PostgreSQL.
+
+      - name: scrape_runs
+        description: >
+          Metadata and execution status for ingestion and pipeline runs.
+
+        columns:
+          - name: run_id
+            description: Unique ingestion run identifier.
+
+          - name: status
+            description: Current run status.
+
+          - name: started_at
+            description: Run start timestamp.
+
+          - name: finished_at
+            description: Run completion timestamp.

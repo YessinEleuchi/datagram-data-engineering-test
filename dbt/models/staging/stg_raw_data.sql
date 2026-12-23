@@ -5,20 +5,25 @@
 with raw as (
 
     select
-        id as raw_id,
-        run_id,
-        product_id,
-        trim(name) as name,
-        price::numeric(12, 2) as price,
-        price_old::numeric(12, 2) as price_old,
-        trim(brand) as brand_raw,
-        rank,
-        image_url,
-        product_url,
-        created,
-        loaded_at
+        rd.id as raw_id,
+        rd.run_id,
+        rd.product_id,
+        trim(rd.name) as name,
+        rd.price::numeric(12, 2) as price,
+        rd.price_old::numeric(12, 2) as price_old,
+        trim(rd.brand) as brand_raw,
+        rd.rank,
+        rd.image_url,
+        rd.product_url,
+        rd.created,
+        rd.loaded_at
 
-    from {{ source('scraping', 'raw_data') }}
+    from {{ source('scraping', 'raw_data') }} rd
+
+    inner join {{ source('scraping', 'scrape_runs') }} sr
+        on rd.run_id = sr.run_id
+
+    where sr.status = 'success'
 
 ),
 
