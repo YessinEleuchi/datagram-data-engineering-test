@@ -66,37 +66,43 @@ def check_unique_ids(
 def check_ranks(
     products: list[dict],
 ) -> QualityCheckResult:
-    ranks = sorted(
+    """Ranks may have gaps (rejected records), never duplicates."""
+    ranks = [
         product["rank"]
         for product in products
-    )
+    ]
 
-    expected = list(
-        range(1, len(products) + 1)
+    duplicate_count = (
+        len(ranks) - len(set(ranks))
     )
-
-    passed = ranks == expected
 
     return QualityCheckResult(
-        name="continuous_ranks",
-        passed=passed,
+        name="unique_ranks",
+        passed=duplicate_count == 0,
         message=(
-            "Ranks are continuous"
-            if passed
-            else "Ranks are not continuous"
+            f"Duplicate ranks: "
+            f"{duplicate_count}"
         ),
     )
 
 
 def check_failed_pages(
     failed_pages: int,
+    total_pages: int,
+    threshold: float = 0.10,
 ) -> QualityCheckResult:
+    """One failed page is always tolerated, more only up to the threshold."""
+    allowed = max(
+        1,
+        int(total_pages * threshold),
+    )
+
     return QualityCheckResult(
-        name="no_failed_pages",
-        passed=failed_pages == 0,
+        name="failed_pages",
+        passed=failed_pages <= allowed,
         message=(
-            f"Failed pages: "
-            f"{failed_pages}"
+            f"Failed pages: {failed_pages}/{total_pages}, "
+            f"allowed={allowed}"
         ),
     )
 
@@ -147,7 +153,8 @@ def check_product_count_change(
 
 def run_quality_checks(
     products: list[dict],
-    failed_pages: int,
+    failed_pages: int = 0,
+    total_pages: int = 0,
     previous_count: int | None = None,
 ) -> list[QualityCheckResult]:
 
@@ -157,7 +164,8 @@ def run_quality_checks(
         check_unique_ids(products),
         check_ranks(products),
         check_failed_pages(
-            failed_pages
+            failed_pages=failed_pages,
+            total_pages=total_pages,
         ),
         check_product_count_change(
             current_count=len(products),

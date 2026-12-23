@@ -16,12 +16,12 @@ class Product(BaseModel):
     )
 
     price: float = Field(
-        ge=0,
+        gt=0,
     )
 
     priceOld: float | None = Field(
         default=None,
-        ge=0,
+        gt=0,
     )
 
     brand: str = Field(

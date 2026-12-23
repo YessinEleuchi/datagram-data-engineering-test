@@ -184,6 +184,11 @@ async def fetch_page(
                 config.category_url,
             )
 
+            if not products:
+                raise ValueError(
+                    "No product found on page"
+                )
+
             return PageResult(
                 page_number=page_number,
                 products=products,
@@ -300,6 +305,10 @@ async def crawl_category(
 
         all_products: list[dict] = []
 
+        # Every page except the last one has the same size, so the
+        # rank stays exact even when a page could not be fetched.
+        page_size = len(first_products)
+
         for result in page_results:
             if result.error:
                 print(
@@ -316,8 +325,16 @@ async def crawl_category(
                 f"{len(result.products)}"
             )
 
+            offset = (
+                (result.page_number - 1) * page_size
+            )
+
             all_products.extend(
-                result.products
+                {**product, "rank": offset + position}
+                for position, product in enumerate(
+                    result.products,
+                    start=1,
+                )
             )
 
         return (

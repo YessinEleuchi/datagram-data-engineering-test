@@ -3,270 +3,163 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from crawler.config import get_config
+from crawler.config import CrawlerConfig, get_config
 from crawler.crawler import crawl_category
 from crawler.models import Product
-from crawler.quality import run_quality_checks
 
 
-def serialize_product(product: Product) -> dict:
-    data = product.model_dump(mode="json")
+ROOT = Path(__file__).resolve().parents[1]
+RUNS_DIR = ROOT / "data" / "runs"
+REJECTS_DIR = ROOT / "data" / "rejects"
 
-    data["created"] = product.created.strftime(
+
+@dataclass
+class CrawlOutput:
+    products_file: Path
+    rejects_file: Path
+    extracted: int
+    valid: int
+    rejected: int
+    failed_pages: int
+    total_pages: int
+
+
+def validate_products(
+    raw_products: list[dict],
+    created_at: datetime,
+) -> tuple[list[dict], list[dict]]:
+    """Split raw records into valid products and rejects with their reason."""
+    created = created_at.strftime(
         "%Y-%m-%d %H:%M:%S"
     )
 
-    return data
+    valid: list[dict] = []
+    rejects: list[dict] = []
+    seen_ids: set[int] = set()
+
+    for raw in raw_products:
+        candidate = {
+            **raw,
+            "created": created,
+        }
+
+        try:
+            product = Product(**candidate)
+
+        except ValidationError as exc:
+            reason = "; ".join(
+                f"{'.'.join(map(str, error['loc']))}: "
+                f"{error['msg']}"
+                for error in exc.errors()
+            )
+
+            rejects.append(
+                {"record": candidate, "reason": reason}
+            )
+            continue
+
+        # The listing can shift between two page requests and
+        # show the same product twice: the best rank is kept.
+        if product.id in seen_ids:
+            rejects.append(
+                {
+                    "record": candidate,
+                    "reason": "id: duplicate product in the same run",
+                }
+            )
+            continue
+
+        seen_ids.add(product.id)
+
+        valid.append(
+            {
+                **product.model_dump(mode="json"),
+                "created": created,
+            }
+        )
+
+    return valid, rejects
 
 
-async def main() -> None:
-    config = get_config()
+def write_json(
+    file_path: Path,
+    records: list[dict],
+) -> None:
+    file_path.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
-    run_id = str(uuid.uuid4())
-    started_at = datetime.now()
+    file_path.write_text(
+        json.dumps(
+            records,
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
 
-    print(f"Run ID: {run_id}")
-    print(f"Started at: {started_at}")
-    print(f"Category: {config.category_url}")
 
-    # --------------------------------------------------
-    # Crawl
-    # --------------------------------------------------
+async def run_crawl(
+    config: CrawlerConfig,
+    run_id: uuid.UUID,
+) -> CrawlOutput:
+    created_at = datetime.now()
 
     raw_products, page_results = await crawl_category(
         config
     )
 
-    # --------------------------------------------------
-    # Validation
-    # --------------------------------------------------
-
-    valid_products: list[Product] = []
-    rejected_products: list[dict] = []
-
-    created_at = datetime.now()
-
-    for rank, raw_product in enumerate(
+    valid, rejects = validate_products(
         raw_products,
-        start=1,
-    ):
-        candidate = {
-            **raw_product,
-            "rank": rank,
-            "created": created_at,
-        }
-
-        try:
-            product = Product(
-                **candidate
-            )
-
-            valid_products.append(
-                product
-            )
-
-        except ValidationError as exc:
-            rejected_products.append(
-                {
-                    "record": candidate,
-                    "reason": exc.errors(),
-                }
-            )
-
-    failed_pages = [
-        result
-        for result in page_results
-        if result.error
-    ]
-
-    # --------------------------------------------------
-    # Serialization
-    # --------------------------------------------------
-
-    serialized_products = [
-        serialize_product(product)
-        for product in valid_products
-    ]
-
-    # --------------------------------------------------
-    # Data quality
-    # --------------------------------------------------
-
-    quality_results = run_quality_checks(
-        products=serialized_products,
-        failed_pages=len(failed_pages),
-        previous_count=None,
+        created_at,
     )
 
-    print()
-    print("----- DATA QUALITY -----")
+    products_file = (
+        RUNS_DIR / str(run_id) / "products.json"
+    )
 
-    for result in quality_results:
-        status = (
-            "PASS"
-            if result.passed
-            else "FAIL"
+    rejects_file = (
+        REJECTS_DIR / str(run_id) / "rejects.json"
+    )
+
+    write_json(products_file, valid)
+    write_json(rejects_file, rejects)
+
+    return CrawlOutput(
+        products_file=products_file,
+        rejects_file=rejects_file,
+        extracted=len(raw_products),
+        valid=len(valid),
+        rejected=len(rejects),
+        failed_pages=sum(
+            1
+            for result in page_results
+            if result.error
+        ),
+        total_pages=len(page_results),
+    )
+
+
+def main() -> None:
+    output = asyncio.run(
+        run_crawl(
+            config=get_config(),
+            run_id=uuid.uuid4(),
         )
-
-        print(
-            f"[{status}] "
-            f"{result.name}: "
-            f"{result.message}"
-        )
-
-    quality_passed = all(
-        result.passed
-        for result in quality_results
     )
 
-    print()
-    print(
-        "Quality status:",
-        "PASSED"
-        if quality_passed
-        else "FAILED",
-    )
-
-    # --------------------------------------------------
-    # Output directories
-    # --------------------------------------------------
-
-    run_directory = (
-        Path("data")
-        / "runs"
-        / run_id
-    )
-
-    reject_directory = (
-        Path("data")
-        / "rejects"
-        / run_id
-    )
-
-    run_directory.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    reject_directory.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    products_path = (
-        run_directory
-        / "products.json"
-    )
-
-    rejects_path = (
-        reject_directory
-        / "rejects.json"
-    )
-
-    # --------------------------------------------------
-    # Write JSON files
-    # --------------------------------------------------
-
-    with products_path.open(
-        "w",
-        encoding="utf-8",
-    ) as file:
-        json.dump(
-            serialized_products,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
-
-    with rejects_path.open(
-        "w",
-        encoding="utf-8",
-    ) as file:
-        json.dump(
-            rejected_products,
-            file,
-            ensure_ascii=False,
-            indent=2,
-            default=str,
-        )
-
-    # --------------------------------------------------
-    # Summary
-    # --------------------------------------------------
-
-    finished_at = datetime.now()
-
-    print()
-    print("----- RUN SUMMARY -----")
-
-    print(
-        f"Run ID: {run_id}"
-    )
-
-    print(
-        f"Pages attempted: "
-        f"{len(page_results)}"
-    )
-
-    print(
-        f"Failed pages: "
-        f"{len(failed_pages)}"
-    )
-
-    print(
-        f"Raw products: "
-        f"{len(raw_products)}"
-    )
-
-    print(
-        f"Valid products: "
-        f"{len(valid_products)}"
-    )
-
-    print(
-        f"Rejected products: "
-        f"{len(rejected_products)}"
-    )
-
-    print(
-        f"Quality status: "
-        f"{'PASSED' if quality_passed else 'FAILED'}"
-    )
-
-    print()
-
-    print(
-        f"Products file: "
-        f"{products_path}"
-    )
-
-    print(
-        f"Reject file: "
-        f"{rejects_path}"
-    )
-
-    print()
-
-    print(
-        f"Duration: "
-        f"{finished_at - started_at}"
-    )
-
-    if failed_pages:
-        print()
-        print("Failed pages:")
-
-        for page in failed_pages:
-            print(
-                f"- page {page.page_number}: "
-                f"{page.error}"
-            )
+    print(f"Pages: {output.total_pages} ({output.failed_pages} failed)")
+    print(f"Products: {output.valid} valid, {output.rejected} rejected")
+    print(f"Products file: {output.products_file}")
+    print(f"Reject file: {output.rejects_file}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

@@ -77,22 +77,20 @@ def parse_products(
             ".product-title a"
         )
 
-        if not link:
-            continue
+        # A card without a link is still returned, so that it is
+        # reported in the reject file instead of being lost.
+        href = link.get("href") if link else None
 
-        href = link.get("href")
-
-        if not href:
-            continue
-
-        product_url = urljoin(
-            base_url,
-            href,
+        product_url = (
+            urljoin(base_url, href)
+            if href
+            else None
         )
 
-        name = link.get_text(
-            " ",
-            strip=True,
+        name = (
+            link.get_text(" ", strip=True)
+            if link
+            else None
         )
 
         # -------------------------
