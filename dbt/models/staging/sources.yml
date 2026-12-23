@@ -27,7 +27,7 @@ sources:
             description: Current product price.
 
           - name: price_old
-            description: Previous promotional price when available.
+            description: Price before promotion when available.
 
           - name: brand
             description: Product brand from source.
@@ -46,20 +46,3 @@ sources:
 
           - name: loaded_at
             description: Time when the row was loaded into PostgreSQL.
-
-      - name: scrape_runs
-        description: >
-          Metadata and execution status for ingestion and pipeline runs.
-
-        columns:
-          - name: run_id
-            description: Unique ingestion run identifier.
-
-          - name: status
-            description: Current run status.
-
-          - name: started_at
-            description: Run start timestamp.
-
-          - name: finished_at
-            description: Run completion timestamp.

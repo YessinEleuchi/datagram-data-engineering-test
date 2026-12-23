@@ -2,40 +2,66 @@ version: 2
 
 models:
   - name: price
-    description: >
-      Historical product price observations, incrementally
-      maintained using the merge strategy.
+    description: Product price, one row per product per run.
+
+    config:
+      contract:
+        enforced: true
 
     columns:
-      - name: price_id
+      - name: id
+        description: Identifier generated from the run and the product.
+        data_type: text
+        constraints:
+          - type: not_null
+          - type: primary_key
         data_tests:
           - not_null
           - unique
 
       - name: product_id
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('product')
+            to_columns: [id]
         data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('product')
-                field: product_id
+                field: id
 
       - name: price
+        data_type: numeric(12, 2)
         data_tests:
           - not_null
 
+      - name: price_old
+        description: Price before promotion, null without promotion.
+        data_type: numeric(12, 2)
+
       - name: discount
+        description: Amount of the promotion, 0 without promotion.
+        data_type: numeric(12, 2)
         data_tests:
           - not_null
 
       - name: price_change
-        data_tests:
-          - not_null
+        description: >
+          Difference from the product's previous run, null on
+          its first observation.
+        data_type: numeric(12, 2)
 
       - name: created
+        description: Time of the scrape.
+        data_type: timestamp
         data_tests:
           - not_null
 
       - name: updated
+        description: Last load that changed the row.
+        data_type: timestamp
         data_tests:
           - not_null

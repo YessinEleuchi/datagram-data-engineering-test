@@ -3,32 +3,53 @@ version: 2
 models:
   - name: product
     description: >
-      Latest known descriptive state for each Tunisianet product,
-      selected by scrape timestamp rather than database load order.
+      Current state of each Tunisianet product, selected by
+      scrape time rather than database load order. The history
+      of its attributes is kept in product_snapshot.
+
+    config:
+      contract:
+        enforced: true
 
     columns:
-      - name: product_id
+      - name: id
         description: Tunisianet product identifier.
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: primary_key
         data_tests:
           - not_null
           - unique
 
       - name: name
+        data_type: text
         data_tests:
           - not_null
 
       - name: brand
+        data_type: text
         data_tests:
           - not_null
 
-      - name: product_url
+      - name: imageUrl
+        data_type: text
+        data_tests:
+          - not_null
+
+      - name: productUrl
+        data_type: text
         data_tests:
           - not_null
 
       - name: created
+        description: First time the product was scraped.
+        data_type: timestamp
         data_tests:
           - not_null
 
       - name: updated
+        description: Last time the product was scraped.
+        data_type: timestamp
         data_tests:
           - not_null

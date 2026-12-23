@@ -1,38 +1,61 @@
 {{ config(
-    materialized='table'
+    materialized='incremental',
+    incremental_strategy='merge',
+    unique_key='id',
+    on_schema_change='fail'
 ) }}
 
-with ranked_products as (
+with observations as (
 
     select
-        product_id,
+        product_id as id,
         name,
         brand,
-        brand_raw,
         image_url,
         product_url,
-        created,
-        loaded_at,
+        min(created) over (partition by product_id) as first_seen,
+        created as last_seen,
 
         row_number() over (
             partition by product_id
-            order by created desc, loaded_at desc, raw_id desc
+            order by created desc, raw_id desc
         ) as row_num
 
     from {{ ref('stg_raw_data') }}
 
+),
+
+-- Current state of each product, based on the scrape time
+-- and not on the order in which the runs were loaded.
+current_state as (
+
+    select
+        id,
+        name,
+        brand,
+        image_url as imageUrl,
+        product_url as productUrl,
+        first_seen as created,
+        last_seen as updated
+
+    from observations
+
+    where row_num = 1
+
 )
 
-select
-    product_id,
-    name,
-    brand,
-    brand_raw,
-    image_url,
-    product_url,
-    created,
-    loaded_at as updated
+select c.*
 
-from ranked_products
+from current_state c
 
-where row_num = 1
+{% if is_incremental() %}
+
+left join {{ this }} t
+    on t.id = c.id
+
+where t.id is null
+   or (c.name, c.brand, c.imageUrl, c.productUrl, c.created, c.updated)
+      is distinct from
+      (t.name, t.brand, t.imageUrl, t.productUrl, t.created, t.updated)
+
+{% endif %}

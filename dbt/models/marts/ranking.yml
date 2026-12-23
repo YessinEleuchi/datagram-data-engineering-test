@@ -2,45 +2,56 @@ version: 2
 
 models:
   - name: ranking
-    description: >
-      Historical product ranking observations,
-      incrementally loaded using merge.
+    description: Product rank, one row per product per run.
+
+    config:
+      contract:
+        enforced: true
 
     columns:
-      - name: ranking_id
-        description: >
-          Deterministic identifier generated from run_id
-          and product_id.
+      - name: id
+        description: Identifier generated from the run and the product.
+        data_type: text
+        constraints:
+          - type: not_null
+          - type: primary_key
         data_tests:
           - not_null
           - unique
 
-      - name: run_id
-        data_tests:
-          - not_null
-
       - name: product_id
+        data_type: bigint
+        constraints:
+          - type: not_null
+          - type: foreign_key
+            to: ref('product')
+            to_columns: [id]
         data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('product')
-                field: product_id
+                field: id
 
       - name: rank
+        data_type: integer
         data_tests:
           - not_null
 
       - name: max_rank
-        description: >
-          Maximum rank observed in the same scrape run.
+        description: Highest rank observed in the same run.
+        data_type: integer
         data_tests:
           - not_null
 
       - name: created
+        description: Time of the scrape.
+        data_type: timestamp
         data_tests:
           - not_null
 
       - name: updated
+        description: Time of the load.
+        data_type: timestamp
         data_tests:
           - not_null

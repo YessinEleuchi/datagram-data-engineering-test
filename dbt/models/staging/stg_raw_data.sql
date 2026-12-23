@@ -2,38 +2,40 @@
     materialized='view'
 ) }}
 
+-- raw_data only contains runs that passed the pre-load checks.
 with raw as (
 
     select
-        rd.id as raw_id,
-        rd.run_id,
-        rd.product_id,
-        trim(rd.name) as name,
-        rd.price::numeric(12, 2) as price,
-        rd.price_old::numeric(12, 2) as price_old,
-        trim(rd.brand) as brand_raw,
-        rd.rank,
-        rd.image_url,
-        rd.product_url,
-        rd.created,
-        rd.loaded_at
+        id as raw_id,
+        run_id,
+        product_id,
 
-    from {{ source('scraping', 'raw_data') }} rd
+        -- 1. non-breaking and repeated spaces -> single space
+        -- 2. two single quotes used as the inch sign -> "
+        -- 3. draft prefix left by the site's back office -> removed
+        trim(
+            regexp_replace(
+                replace(
+                    regexp_replace(
+                        replace(name, chr(160), ' '),
+                        '\s+', ' ', 'g'
+                    ),
+                    '''''', '"'
+                ),
+                '^\s*copie de\s+', '', 'i'
+            )
+        ) as name,
 
-    inner join {{ source('scraping', 'scrape_runs') }} sr
-        on rd.run_id = sr.run_id
+        price,
+        price_old,
+        trim(brand) as brand_raw,
+        rank,
+        image_url,
+        product_url,
+        created,
+        loaded_at
 
-    where sr.status = 'success'
-
-),
-
-brand_mapping as (
-
-    select
-        raw_brand,
-        clean_brand
-
-    from {{ ref('brand_mapping') }}
+    from {{ source('scraping', 'raw_data') }}
 
 )
 
@@ -59,6 +61,5 @@ select
 
 from raw
 
-left join brand_mapping
-    on lower(trim(raw.brand_raw))
-     = lower(trim(brand_mapping.raw_brand))
+left join {{ ref('brand_mapping') }} brand_mapping
+    on lower(raw.brand_raw) = lower(brand_mapping.raw_brand)

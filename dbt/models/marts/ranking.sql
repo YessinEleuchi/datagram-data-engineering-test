@@ -1,49 +1,36 @@
 {{ config(
     materialized='incremental',
     incremental_strategy='merge',
-    unique_key='ranking_id'
+    unique_key='id',
+    on_schema_change='fail'
 ) }}
 
-with source_data as (
+-- depends_on: {{ ref('product') }}
+
+with observations as (
 
     select
-        run_id,
+        md5(run_id::text || '|' || product_id::text) as id,
         product_id,
         rank,
-        max(rank) over (
-            partition by run_id
-        ) as max_rank,
+        max(rank) over (partition by run_id) as max_rank,
         created,
-        loaded_at
+        loaded_at as updated
 
     from {{ ref('stg_raw_data') }}
 
-    {% if is_incremental() %}
-
-        where loaded_at > (
-            select coalesce(
-                max(updated),
-                timestamp '1900-01-01'
-            )
-            from {{ this }}
-        )
-
-    {% endif %}
-
 )
 
-select
-    md5(
-        run_id::text
-        || '|'
-        || product_id::text
-    ) as ranking_id,
+select o.*
 
-    run_id,
-    product_id,
-    rank,
-    max_rank,
-    created,
-    loaded_at as updated
+from observations o
 
-from source_data
+{% if is_incremental() %}
+
+where not exists (
+    select 1
+    from {{ this }} t
+    where t.id = o.id
+)
+
+{% endif %}

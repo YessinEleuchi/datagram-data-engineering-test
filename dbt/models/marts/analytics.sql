@@ -8,7 +8,7 @@ with latest_run as (
 
     from {{ ref('stg_raw_data') }}
 
-    order by created desc, loaded_at desc
+    order by created desc, raw_id desc
 
     limit 1
 
@@ -17,57 +17,33 @@ with latest_run as (
 latest_products as (
 
     select
-        s.product_id,
         s.brand,
         s.price,
         s.price_old,
-        s.rank
+        s.rank,
+        max(s.rank) over () as max_rank
 
     from {{ ref('stg_raw_data') }} s
 
     inner join latest_run lr
         on s.run_id = lr.run_id
 
-),
-
-ranked as (
-
-    select
-        *,
-        count(*) over () as total_products
-
-    from latest_products
-
-),
-
-filtered as (
-
-    select
-        *
-
-    from ranked
-
-    where price_old is not null
-      and price_old > price
-
-      and rank <= ceil(
-          total_products * 0.50
-      )
-
 )
 
 select
     brand,
+
     round(avg(price), 2) as average_price,
 
-    percentile_cont(0.5)
-        within group (
-            order by rank
-        ) as median_rank,
+    percentile_cont(0.5) within group (
+        order by rank
+    ) as median_rank
 
-    count(*) as product_count
+from latest_products
 
-from filtered
+-- Products without a discount, in the first half of the ranking.
+where (price_old is null or price_old <= price)
+  and rank <= max_rank / 2.0
 
 group by brand
 
