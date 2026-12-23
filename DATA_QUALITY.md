@@ -2,7 +2,7 @@
 
 This document records real data-quality issues observed in the Tunisianet source data during the crawl.
 
-The raw source data is preserved as received. The pipeline does not automatically correct ambiguous source information. Instead, detected inconsistencies are documented and handled through deterministic validation or downstream transformation rules where appropriate.
+The raw source data is preserved as received in `scraping.raw_data`. Issues that can be solved by a deterministic rule are handled in the dbt staging model `stg_raw_data`. Ambiguous source information is documented and never guessed.
 
 ---
 
@@ -81,9 +81,7 @@ It may also create logically related products that are harder to match because o
 
 The original product name is preserved unchanged in `raw_data`.
 
-The pipeline does not automatically remove prefixes such as `copie de`, because doing so would modify source data based on an assumption.
-
-The issue is documented and can later be addressed through an explicit normalization rule if confirmed by the data owner.
+`stg_raw_data` removes a leading `copie de`, so the prefix never reaches the `product` model or its history. The products are kept: they have their own ID and price.
 
 ### Evidence
 
@@ -155,9 +153,43 @@ The mismatch is therefore flagged as a source data-quality issue rather than aut
 
 ---
 
+## DQ-04 — Inconsistent Spacing and Inch Notation in Names
+
+### Observation
+
+In a crawl of 645 products, 36 names contain repeated spaces, 4 contain a non-breaking space, and 45 write the inch sign as two single quotes (`''`) while the others use `"`.
+
+### Examples
+
+- ID `83040`: `ECRAN SAMSUNG  27" LED 100Hz IPS 5ms  HDMI/VGA - NOIR` (repeated spaces)
+- ID `97187`: `Écran ASUS VA259HGA 24.5" Full HD IPS ...` (non-breaking space before `24.5`)
+- ID `101234`: `Écran SUIRGE 19'' HD+ 75Hz / HDMI/VGA / Noir` (two single quotes)
+
+### Impact
+
+Identical names do not match in comparisons, and a purely typographic edit on the site would create a new version in the SCD Type 2 history.
+
+### Handling
+
+`stg_raw_data` replaces non-breaking and repeated spaces with a single space, and `''` with `"`.
+
+---
+
+## DQ-05 — Inconsistent Brand Names
+
+### Observation
+
+The case of brand names is not consistent: `Asus`, `Aero` and `Bmax` are written differently from the brands' own spelling (`ASUS`, `AERO`, `BMAX`), and others are in capitals (`GIGABYTE`, `HIKVISION`). The PCs assembled by the shop, 131 products out of 645, have `tunisianet` as their brand.
+
+### Handling
+
+The dbt seed `brand_mapping` gives the canonical name of each brand, matched without case sensitivity. A brand missing from the seed is upper-cased, so its variants are still grouped together.
+
+---
+
 ## Additional Data Quality Observations
 
-The data audit identified several additional inconsistencies that were considered less critical than the three primary issues above.
+The data audit identified several additional inconsistencies that were considered less critical than the primary issues above.
 
 These include:
 
@@ -167,7 +199,7 @@ These include:
 - spelling inconsistencies in some product names;
 - inconsistent textual formatting across catalog entries.
 
-These observations were retained as supporting findings but are not used as the three primary data-quality cases.
+These observations were retained as supporting findings but are not used as primary data-quality cases.
 
 ---
 
