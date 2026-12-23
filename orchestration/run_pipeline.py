@@ -12,6 +12,7 @@ from crawler.config import get_config
 from crawler.crawler import crawl_category
 from crawler.models import Product
 from crawler.quality import run_quality_checks
+from ingestion.database import get_connection
 
 
 ROOT = Path("/app")
@@ -45,6 +46,35 @@ def log(message: str) -> None:
             line + "\n"
         )
 
+
+
+def mark_pipeline_failed(
+    products_file: Path,
+    error_message: str,
+) -> None:
+    relative_path = str(
+        products_file.relative_to(ROOT)
+    )
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE scraping.scrape_runs
+                SET
+                    status = 'failed',
+                    error_message = %s,
+                    finished_at = CURRENT_TIMESTAMP
+                WHERE output_file = %s
+                  AND status = 'success'
+                """,
+                (
+                    f"Pipeline failure: {error_message}",
+                    relative_path,
+                ),
+            )
+
+        connection.commit()
 
 def run_command(
     command: list[str],
@@ -242,15 +272,12 @@ def ingest(
 def dbt_build() -> None:
     run_command(
         [
-            "docker",
-            "compose",
-            "exec",
-            "-T",
-            "dbt",
             "dbt",
             "build",
+            "--project-dir",
+            "/app/dbt",
             "--profiles-dir",
-            ".",
+            "/app/dbt",
         ],
         "dbt build",
     )
@@ -263,6 +290,7 @@ async def main() -> None:
     )
 
     started = datetime.now()
+    products_file = None
 
     log(
         "================================"
@@ -273,9 +301,7 @@ async def main() -> None:
     )
 
     try:
-        products_file = (
-            await crawl()
-        )
+        products_file = await crawl()
 
         ingest(
             products_file
@@ -288,6 +314,18 @@ async def main() -> None:
             f"PIPELINE FAILED: {exc}"
         )
 
+        if products_file is not None:
+            try:
+                mark_pipeline_failed(
+                    products_file,
+                    str(exc),
+                )
+            except Exception as status_exc:
+                log(
+                    "Unable to update run status: "
+                    f"{status_exc}"
+                )
+
         raise SystemExit(1)
 
     duration = (
@@ -298,7 +336,6 @@ async def main() -> None:
         f"Pipeline completed successfully "
         f"in {duration:.2f}s"
     )
-
 
 if __name__ == "__main__":
     asyncio.run(main())
