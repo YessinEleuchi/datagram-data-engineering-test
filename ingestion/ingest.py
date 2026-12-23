@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
-import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -92,6 +92,12 @@ def create_run(
     output_file: str,
     records_extracted: int,
 ) -> None:
+    """
+    Used only when ingestion is executed standalone.
+
+    In orchestrated mode the run already exists because
+    run_pipeline.py creates it before the crawler starts.
+    """
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -127,11 +133,107 @@ def create_run(
         connection.commit()
 
 
+def prepare_orchestrated_run(
+    run_id: uuid.UUID,
+    file_hash: str,
+    records_extracted: int,
+) -> None:
+    """
+    Attach ingestion metadata to a run that was already
+    created by the pipeline orchestrator.
+    """
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE scraping.scrape_runs
+                SET
+                    file_hash = %s,
+                    records_extracted = %s
+                WHERE
+                    run_id = %s
+                    AND status = 'running'
+                """,
+                (
+                    file_hash,
+                    records_extracted,
+                    run_id,
+                ),
+            )
+
+            if cursor.rowcount != 1:
+                raise RuntimeError(
+                    f"Running scrape run not found: {run_id}"
+                )
+
+        connection.commit()
+
+
+def update_loaded_count(
+    run_id: uuid.UUID,
+    valid_count: int,
+    loaded_count: int,
+) -> None:
+    """
+    In orchestrated mode ingestion does NOT mark the
+    pipeline successful.
+
+    dbt still needs to run after this step.
+    """
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE scraping.scrape_runs
+                SET
+                    records_valid = %s,
+                    records_loaded = %s
+                WHERE run_id = %s
+                """,
+                (
+                    valid_count,
+                    loaded_count,
+                    run_id,
+                ),
+            )
+
+        connection.commit()
+
+
+def update_quality_failure_counts(
+    run_id: uuid.UUID,
+    valid_count: int,
+) -> None:
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE scraping.scrape_runs
+                SET
+                    records_valid = %s,
+                    records_loaded = 0
+                WHERE run_id = %s
+                """,
+                (
+                    valid_count,
+                    run_id,
+                ),
+            )
+
+        connection.commit()
+
+
 def mark_run_failed(
     run_id: uuid.UUID,
     message: str,
     valid_count: int,
 ) -> None:
+    """
+    Used by standalone ingestion.
+
+    In orchestrated mode the outer pipeline is responsible
+    for the final failed status.
+    """
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -229,6 +331,12 @@ def mark_run_success(
     valid_count: int,
     loaded_count: int,
 ) -> None:
+    """
+    Used only by standalone ingestion.
+
+    The orchestrated pipeline becomes successful only
+    after dbt build succeeds.
+    """
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -254,11 +362,16 @@ def mark_run_success(
 
 def ingest(
     file_path: Path,
+    run_id: uuid.UUID | None = None,
 ) -> None:
     if not file_path.exists():
         raise FileNotFoundError(
             f"File not found: {file_path}"
         )
+
+    # If a run_id is supplied by run_pipeline.py,
+    # ingestion is part of a complete orchestrated run.
+    orchestrated = run_id is not None
 
     products = load_products(
         file_path
@@ -300,6 +413,15 @@ def ingest(
             f"Records loaded: {existing[1]}"
         )
 
+        if orchestrated:
+            # A scrape_run already exists for this pipeline.
+            # Do not silently turn it into another successful
+            # run for the exact same input file.
+            raise RuntimeError(
+                "Input file was already loaded "
+                f"successfully by run {existing[0]}"
+            )
+
         print(
             "Skipping ingestion."
         )
@@ -320,31 +442,45 @@ def ingest(
     )
 
     # ----------------------------------------
-    # Create run
+    # Run initialization
     # ----------------------------------------
 
-    run_id = uuid.uuid4()
+    if orchestrated:
+        assert run_id is not None
 
-    source_url = os.getenv(
-        "CATEGORY_URL"
-    )
-
-    if not source_url:
-        raise ValueError(
-            "CATEGORY_URL is required"
+        prepare_orchestrated_run(
+            run_id=run_id,
+            file_hash=file_hash,
+            records_extracted=len(products),
         )
 
-    create_run(
-        run_id=run_id,
-        source_url=source_url,
-        file_hash=file_hash,
-        output_file=str(file_path),
-        records_extracted=len(products),
-    )
+        print(
+            f"Using pipeline run: {run_id}"
+        )
 
-    print(
-        f"Run created: {run_id}"
-    )
+    else:
+        run_id = uuid.uuid4()
+
+        source_url = os.getenv(
+            "CATEGORY_URL"
+        )
+
+        if not source_url:
+            raise ValueError(
+                "CATEGORY_URL is required"
+            )
+
+        create_run(
+            run_id=run_id,
+            source_url=source_url,
+            file_hash=file_hash,
+            output_file=str(file_path),
+            records_extracted=len(products),
+        )
+
+        print(
+            f"Run created: {run_id}"
+        )
 
     # ----------------------------------------
     # Data quality checks
@@ -399,22 +535,30 @@ def ingest(
             )
         )
 
-        mark_run_failed(
-            run_id=run_id,
-            message=message,
-            valid_count=len(products),
-        )
+        if orchestrated:
+            update_quality_failure_counts(
+                run_id=run_id,
+                valid_count=len(products),
+            )
+
+        else:
+            mark_run_failed(
+                run_id=run_id,
+                message=message,
+                valid_count=len(products),
+            )
 
         print()
         print(
             "Ingestion aborted."
         )
 
-        print(
-            "Run marked as failed."
+        # IMPORTANT:
+        # do not return silently.
+        # The orchestrator must receive a failure.
+        raise RuntimeError(
+            message
         )
-
-        return
 
     # ----------------------------------------
     # Insert raw_data
@@ -426,18 +570,29 @@ def ingest(
             products=products,
         )
 
-        mark_run_success(
-            run_id=run_id,
-            valid_count=len(products),
-            loaded_count=inserted,
-        )
+        if orchestrated:
+            # The pipeline is still running.
+            # dbt build comes next.
+            update_loaded_count(
+                run_id=run_id,
+                valid_count=len(products),
+                loaded_count=inserted,
+            )
+
+        else:
+            mark_run_success(
+                run_id=run_id,
+                valid_count=len(products),
+                loaded_count=inserted,
+            )
 
     except Exception as exc:
-        mark_run_failed(
-            run_id=run_id,
-            message=str(exc),
-            valid_count=len(products),
-        )
+        if not orchestrated:
+            mark_run_failed(
+                run_id=run_id,
+                message=str(exc),
+                valid_count=len(products),
+            )
 
         raise
 
@@ -464,30 +619,52 @@ def ingest(
         f"{inserted}"
     )
 
-    print(
-        "Status: success"
+    if orchestrated:
+        print(
+            "Status: ingestion completed "
+            "(pipeline still running)"
+        )
+
+    else:
+        print(
+            "Status: success"
+        )
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description=(
+            "Load crawler JSON data "
+            "into PostgreSQL."
+        )
     )
+
+    parser.add_argument(
+        "products_file",
+        help="Path to products.json",
+    )
+
+    parser.add_argument(
+        "--run-id",
+        type=uuid.UUID,
+        default=None,
+        help=(
+            "Existing scrape run UUID "
+            "created by the orchestrator."
+        ),
+    )
+
+    return parser.parse_args()
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        print(
-            "Usage:"
-        )
-
-        print(
-            "python -m ingestion.ingest "
-            "<products.json>"
-        )
-
-        raise SystemExit(1)
-
-    file_path = Path(
-        sys.argv[1]
-    )
+    args = parse_args()
 
     ingest(
-        file_path
+        file_path=Path(
+            args.products_file
+        ),
+        run_id=args.run_id,
     )
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import uuid
@@ -47,15 +48,82 @@ def log(message: str) -> None:
         )
 
 
+def create_pipeline_run(
+    run_id: uuid.UUID,
+    source_url: str,
+) -> None:
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO scraping.scrape_runs (
+                    run_id,
+                    source_url,
+                    status,
+                    started_at
+                )
+                VALUES (
+                    %s,
+                    %s,
+                    'running',
+                    CURRENT_TIMESTAMP
+                )
+                """,
+                (
+                    run_id,
+                    source_url,
+                ),
+            )
+
+        connection.commit()
+
+
+def update_run_after_crawl(
+    run_id: uuid.UUID,
+    extracted: int,
+    valid: int,
+    rejected: int,
+    products_file: Path,
+    rejects_file: Path,
+) -> None:
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE scraping.scrape_runs
+                SET
+                    records_extracted = %s,
+                    records_valid = %s,
+                    records_rejected = %s,
+                    output_file = %s,
+                    reject_file = %s
+                WHERE run_id = %s
+                """,
+                (
+                    extracted,
+                    valid,
+                    rejected,
+                    str(
+                        products_file.relative_to(
+                            ROOT
+                        )
+                    ),
+                    str(
+                        rejects_file.relative_to(
+                            ROOT
+                        )
+                    ),
+                    run_id,
+                ),
+            )
+
+        connection.commit()
+
 
 def mark_pipeline_failed(
-    products_file: Path,
+    run_id: uuid.UUID,
     error_message: str,
 ) -> None:
-    relative_path = str(
-        products_file.relative_to(ROOT)
-    )
-
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -65,16 +133,36 @@ def mark_pipeline_failed(
                     status = 'failed',
                     error_message = %s,
                     finished_at = CURRENT_TIMESTAMP
-                WHERE output_file = %s
-                  AND status = 'success'
+                WHERE run_id = %s
                 """,
                 (
                     f"Pipeline failure: {error_message}",
-                    relative_path,
+                    run_id,
                 ),
             )
 
         connection.commit()
+
+
+def mark_pipeline_success(
+    run_id: uuid.UUID,
+) -> None:
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE scraping.scrape_runs
+                SET
+                    status = 'success',
+                    error_message = NULL,
+                    finished_at = CURRENT_TIMESTAMP
+                WHERE run_id = %s
+                """,
+                (run_id,),
+            )
+
+        connection.commit()
+
 
 def run_command(
     command: list[str],
@@ -102,10 +190,10 @@ def run_command(
     )
 
 
-async def crawl() -> Path:
+async def crawl(
+    run_id: uuid.UUID,
+) -> Path:
     config = get_config()
-
-    run_id = uuid.uuid4()
 
     created_at = datetime.now()
 
@@ -124,7 +212,6 @@ async def crawl() -> Path:
     ]
 
     valid_products = []
-
     rejects = []
 
     for rank, raw in enumerate(
@@ -211,6 +298,17 @@ async def crawl() -> Path:
         encoding="utf-8",
     )
 
+    # Persist crawl information BEFORE
+    # running the quality checks.
+    update_run_after_crawl(
+        run_id=run_id,
+        extracted=len(products_raw),
+        valid=len(valid_products),
+        rejected=len(rejects),
+        products_file=products_file,
+        rejects_file=rejects_file,
+    )
+
     quality_results = (
         run_quality_checks(
             products=valid_products,
@@ -253,6 +351,7 @@ async def crawl() -> Path:
 
 def ingest(
     products_file: Path,
+    run_id: uuid.UUID,
 ) -> None:
     run_command(
         [
@@ -264,6 +363,8 @@ def ingest(
                     ROOT
                 )
             ),
+            "--run-id",
+            str(run_id),
         ],
         "ingestion",
     )
@@ -290,41 +391,62 @@ async def main() -> None:
     )
 
     started = datetime.now()
-    products_file = None
+
+    run_id = uuid.uuid4()
+
+    # Read the raw environment value first.
+    # This allows us to create the DB run even
+    # if get_config() later rejects the config.
+    source_url = os.getenv(
+        "CATEGORY_URL",
+        "",
+    )
 
     log(
         "================================"
     )
 
     log(
-        "Pipeline started"
+        f"Pipeline started: {run_id}"
+    )
+
+    create_pipeline_run(
+        run_id=run_id,
+        source_url=source_url,
     )
 
     try:
-        products_file = await crawl()
+        products_file = await crawl(
+            run_id
+        )
 
         ingest(
-            products_file
+            products_file,
+            run_id,
         )
 
         dbt_build()
+
+        mark_pipeline_success(
+            run_id
+        )
 
     except Exception as exc:
         log(
             f"PIPELINE FAILED: {exc}"
         )
 
-        if products_file is not None:
-            try:
-                mark_pipeline_failed(
-                    products_file,
-                    str(exc),
-                )
-            except Exception as status_exc:
-                log(
-                    "Unable to update run status: "
-                    f"{status_exc}"
-                )
+        try:
+            mark_pipeline_failed(
+                run_id=run_id,
+                error_message=str(exc),
+            )
+
+        except Exception as status_exc:
+            log(
+                "Unable to update run status: "
+                f"{status_exc}"
+            )
 
         raise SystemExit(1)
 
@@ -336,6 +458,7 @@ async def main() -> None:
         f"Pipeline completed successfully "
         f"in {duration:.2f}s"
     )
+
 
 if __name__ == "__main__":
     asyncio.run(main())
