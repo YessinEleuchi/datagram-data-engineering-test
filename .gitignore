@@ -28,7 +28,7 @@ data/runs/*
 
 data/rejects/*
 !data/rejects/.gitkeep
-
+data/test/
 # Logs
 logs/*
 !logs/.gitkeep

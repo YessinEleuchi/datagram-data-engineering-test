@@ -1,0 +1,30 @@
+version: 2
+
+models:
+  - name: product
+    description: >
+      Latest known descriptive state for each Tunisianet product,
+      selected by scrape timestamp rather than database load order.
+
+    columns:
+      - name: product_id
+        description: Tunisianet product identifier.
+        data_tests:
+          - not_null
+          - unique
+
+      - name: name
+        data_tests:
+          - not_null
+
+      - name: brand
+        data_tests:
+          - not_null
+
+      - name: product_url
+        data_tests:
+          - not_null
+
+      - name: created
+        data_tests:
+          - not_null

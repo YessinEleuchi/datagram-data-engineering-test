@@ -30,3 +30,8 @@ models:
 
     marts:
       +materialized: table
+
+seeds:
+  datagram:
+    +schema: reference
+    +quote_columns: false

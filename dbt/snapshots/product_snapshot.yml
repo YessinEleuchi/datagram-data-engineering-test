@@ -1,0 +1,23 @@
+snapshots:
+  - name: product_snapshot
+
+    relation: ref('product')
+
+    description: >
+      SCD Type 2 history of product descriptive attributes.
+
+    config:
+      schema: snapshots
+
+      unique_key: product_id
+
+      strategy: check
+
+      check_cols:
+        - name
+        - brand
+        - brand_raw
+        - image_url
+        - product_url
+
+      updated_at: created
