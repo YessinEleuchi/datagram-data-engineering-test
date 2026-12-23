@@ -1,0 +1,12 @@
+.git
+.env
+.venv
+venv
+**/__pycache__
+data
+logs
+docs
+dbt/target
+dbt/logs
+*.md
+*.pdf

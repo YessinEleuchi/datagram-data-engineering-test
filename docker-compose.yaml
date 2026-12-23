@@ -5,62 +5,59 @@ services:
     restart: unless-stopped
 
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-datagram}
+      POSTGRES_USER: ${POSTGRES_USER:-datagram}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-datagram}
 
     ports:
-      - "${POSTGRES_PORT}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./ingestion/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
 
     healthcheck:
+      # -h: the server only listens on TCP once the init scripts are done.
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"
+          "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"
         ]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  # Crawler, ingestion and dbt, scheduled by cron.
   pipeline:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: .
 
     container_name: datagram-pipeline
     restart: unless-stopped
 
-    working_dir: /app
-
     volumes:
-      - .:/app
+      - ./data:/app/data
+      - ./logs:/app/logs
 
     environment:
+      # Schedule
+      CRON_SCHEDULE: ${CRON_SCHEDULE:-0 */2 * * *}
+
       # PostgreSQL connection
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
-      DATABASE_NAME: ${POSTGRES_DB}
-      DATABASE_USER: ${POSTGRES_USER}
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_NAME: ${POSTGRES_DB:-datagram}
+      DATABASE_USER: ${POSTGRES_USER:-datagram}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-datagram}
 
       # Crawler
-      CATEGORY_URL: ${CATEGORY_URL}
-      CRAWLER_CONCURRENCY: ${CRAWLER_CONCURRENCY}
-      REQUESTS_PER_SECOND: ${REQUESTS_PER_SECOND}
-      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS}
-      MAX_RETRIES: ${MAX_RETRIES}
+      CATEGORY_URL: ${CATEGORY_URL:-https://www.tunisianet.com.tn/701-ordinateur-de-bureau}
+      CRAWLER_CONCURRENCY: ${CRAWLER_CONCURRENCY:-5}
+      REQUESTS_PER_SECOND: ${REQUESTS_PER_SECOND:-2}
+      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-20}
+      MAX_RETRIES: ${MAX_RETRIES:-4}
 
       # dbt
-      DBT_HOST: postgres
-      DBT_PORT: 5432
-      DBT_DATABASE: ${POSTGRES_DB}
-      DBT_USER: ${POSTGRES_USER}
-      DBT_PASSWORD: ${POSTGRES_PASSWORD}
-      DBT_SCHEMA: ${DBT_SCHEMA}
+      DBT_SCHEMA: ${DBT_SCHEMA:-analytics}
 
     depends_on:
       postgres:

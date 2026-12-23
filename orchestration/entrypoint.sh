@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+# cron starts its jobs with an empty environment, so the
+# configuration of the container is written in the crontab.
 cat > /etc/cron.d/datagram-cron <<EOF
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin
@@ -17,21 +19,16 @@ DATABASE_NAME=${DATABASE_NAME}
 DATABASE_USER=${DATABASE_USER}
 DATABASE_PASSWORD=${DATABASE_PASSWORD}
 
-DBT_HOST=${DBT_HOST}
-DBT_PORT=${DBT_PORT}
-DBT_DATABASE=${DBT_DATABASE}
-DBT_USER=${DBT_USER}
-DBT_PASSWORD=${DBT_PASSWORD}
 DBT_SCHEMA=${DBT_SCHEMA}
 
-0 */2 * * * root cd /app && /usr/local/bin/python -m orchestration.run_pipeline >> /app/logs/cron.log 2>&1
+${CRON_SCHEDULE} root cd /app && python -m orchestration.run_pipeline >> /app/logs/cron.log 2>&1
 EOF
 
-chmod 0644 /etc/cron.d/datagram-cron
+# The file contains the database password.
+chmod 0600 /etc/cron.d/datagram-cron
 
 mkdir -p /app/logs
 
-echo "Cron configuration installed:"
-cat /etc/cron.d/datagram-cron
+echo "Pipeline scheduled: ${CRON_SCHEDULE}"
 
 exec cron -f
