@@ -1,0 +1,110 @@
+
+name: Datagram CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LOCAL_IMAGE: datagram-pipeline:ci
+  IMAGE_NAME: yessinedev/datagram-data-engineering
+
+jobs:
+  pipeline:
+    name: Build, Test and Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag. Expected vX.Y.Z."
+            exit 1
+          fi
+
+          git merge-base --is-ancestor HEAD origin/main
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --tag "$LOCAL_IMAGE" .
+
+      - name: Run Python tests
+        run: |
+          docker run --rm \
+            "$LOCAL_IMAGE" \
+            python -m pytest -q
+
+      - name: Start PostgreSQL
+        env:
+          POSTGRES_PORT: 15432
+        run: |
+          docker compose \
+            --project-name datagram-ci \
+            up -d --wait postgres
+
+      - name: Validate dbt connection
+        run: |
+          docker run --rm \
+            --network datagram-ci_default \
+            -e DATABASE_HOST=postgres \
+            -e DATABASE_PORT=5432 \
+            -e DATABASE_NAME=datagram \
+            -e DATABASE_USER=datagram \
+            -e DATABASE_PASSWORD=datagram \
+            -e DBT_SCHEMA=analytics \
+            "$LOCAL_IMAGE" \
+            dbt debug \
+              --project-dir /app/dbt \
+              --profiles-dir /app/dbt
+
+      - name: Login to Docker Hub
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Publish versioned image
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VERSION="$GITHUB_REF_NAME"
+          RELEASE_IMAGE="$IMAGE_NAME:$VERSION"
+
+          docker tag "$LOCAL_IMAGE" "$RELEASE_IMAGE"
+          docker push "$RELEASE_IMAGE"
+
+          echo "Published: $RELEASE_IMAGE"
+
+      - name: Cleanup CI environment
+        if: always()
+        env:
+          POSTGRES_PORT: 15432
+        run: |
+          docker compose \
+            --project-name datagram-ci \
+            down --volumes
