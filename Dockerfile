@@ -22,4 +22,6 @@ RUN pip install --upgrade pip \
 
 COPY . .
 
-CMD ["sleep", "infinity"]
+RUN chmod +x /app/orchestration/entrypoint.sh
+
+CMD ["/app/orchestration/entrypoint.sh"]
