@@ -22,7 +22,6 @@ models:
       - name: product_id
         data_tests:
           - not_null
-
           - relationships:
               arguments:
                 to: ref('product')
@@ -32,10 +31,16 @@ models:
         data_tests:
           - not_null
 
+      - name: max_rank
+        description: >
+          Maximum rank observed in the same scrape run.
+        data_tests:
+          - not_null
+
       - name: created
         data_tests:
           - not_null
 
-      - name: loaded_at
+      - name: updated
         data_tests:
           - not_null

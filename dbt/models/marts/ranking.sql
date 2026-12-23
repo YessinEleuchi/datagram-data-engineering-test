@@ -7,15 +7,12 @@
 with source_data as (
 
     select
-        md5(
-            run_id::text
-            || '|'
-            || product_id::text
-        ) as ranking_id,
-
         run_id,
         product_id,
         rank,
+        max(rank) over (
+            partition by run_id
+        ) as max_rank,
         created,
         loaded_at
 
@@ -25,7 +22,7 @@ with source_data as (
 
         where loaded_at > (
             select coalesce(
-                max(loaded_at),
+                max(updated),
                 timestamp '1900-01-01'
             )
             from {{ this }}
@@ -36,11 +33,17 @@ with source_data as (
 )
 
 select
-    ranking_id,
+    md5(
+        run_id::text
+        || '|'
+        || product_id::text
+    ) as ranking_id,
+
     run_id,
     product_id,
     rank,
+    max_rank,
     created,
-    loaded_at
+    loaded_at as updated
 
 from source_data

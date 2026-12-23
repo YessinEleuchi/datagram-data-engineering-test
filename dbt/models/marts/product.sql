@@ -31,7 +31,7 @@ select
     image_url,
     product_url,
     created,
-    loaded_at
+    loaded_at as updated
 
 from ranked_products
 
