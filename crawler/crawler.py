@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import asyncio
@@ -19,6 +20,7 @@ class PageResult:
     page_number: int
     products: list[dict]
     error: str | None = None
+    last_page: int | None = None
 
 
 class RateLimiter:
@@ -75,9 +77,7 @@ async def fetch_with_retry(
         try:
             await rate_limiter.wait()
 
-            response = await client.get(
-                url
-            )
+            response = await client.get(url)
 
             if response.status_code == 429:
                 raise httpx.HTTPStatusError(
@@ -131,7 +131,7 @@ async def fetch_with_retry(
 
                 retryable = (
                     status_code == 429
-                    or status_code >= 500
+                    or 500 <= status_code <= 599
                 )
 
             if not retryable:
@@ -159,7 +159,7 @@ async def fetch_with_retry(
         f"Failed after "
         f"{config.max_retries} attempts: "
         f"{url}. Last error: {last_error}"
-    )
+    ) from last_error
 
 
 async def fetch_page(
@@ -189,9 +189,14 @@ async def fetch_page(
                     "No product found on page"
                 )
 
+            last_page = detect_last_page(
+                html
+            )
+
             return PageResult(
                 page_number=page_number,
                 products=products,
+                last_page=last_page,
             )
 
         except Exception as exc:
@@ -205,6 +210,7 @@ async def fetch_page(
 async def crawl_category(
     config: CrawlerConfig,
 ) -> tuple[list[dict], list[PageResult]]:
+
     timeout = httpx.Timeout(
         config.timeout_seconds
     )
@@ -231,45 +237,110 @@ async def crawl_category(
         headers={
             "User-Agent": (
                 "Mozilla/5.0 "
-                "(compatible; DatagramDataEngineeringTest/1.0)"
+                "(compatible; "
+                "DatagramDataEngineeringTest/1.0)"
             )
         },
     ) as client:
-        first_html = await fetch_with_retry(
+
+        page_results: list[PageResult] = []
+
+        # 1. Fetch the first page safely.
+
+        first_result = await fetch_page(
+            page_number=1,
+            page_url=config.category_url,
             client=client,
-            url=config.category_url,
             config=config,
             rate_limiter=rate_limiter,
+            semaphore=semaphore,
         )
 
-        last_page = detect_last_page(
-            first_html
+        page_results.append(
+            first_result
         )
+
+        discovery_result = first_result
+
+        # 2. Recover pagination from page 2
+        # if page 1 fails after all retries.
+
+        if first_result.error:
+            print(
+                "[warning] Page 1 failed: "
+                f"{first_result.error}"
+            )
+
+            print(
+                "[fallback] Trying page 2 "
+                "for pagination discovery."
+            )
+
+            second_result = await fetch_page(
+                page_number=2,
+                page_url=build_page_url(
+                    config.category_url,
+                    2,
+                ),
+                client=client,
+                config=config,
+                rate_limiter=rate_limiter,
+                semaphore=semaphore,
+            )
+
+            page_results.append(
+                second_result
+            )
+
+            if second_result.error:
+                raise RuntimeError(
+                    "Pagination discovery failed: "
+                    "both page 1 and page 2 failed. "
+                    f"Page 1: {first_result.error}. "
+                    f"Page 2: {second_result.error}."
+                )
+
+            discovery_result = second_result
+
+            print(
+                "[fallback] Pagination recovered "
+                "from page 2."
+            )
+
+        # 3. Determine the total number of pages.
+
+        last_page = discovery_result.last_page
+
+        if (
+            last_page is None
+            or last_page < discovery_result.page_number
+        ):
+            raise RuntimeError(
+                "Unable to reliably determine "
+                "pagination."
+            )
 
         print(
             f"Detected pages: {last_page}"
         )
 
-        page_results: list[PageResult] = []
+        # 4. Identify pages already attempted
+        # to avoid duplicate HTTP requests.
 
-        first_products = parse_products(
-            first_html,
-            config.category_url,
-        )
-
-        page_results.append(
-            PageResult(
-                page_number=1,
-                products=first_products,
-            )
-        )
+        attempted_pages = {
+            result.page_number
+            for result in page_results
+        }
 
         tasks = []
 
         for page_number in range(
-            2,
+            1,
             last_page + 1,
         ):
+            if page_number in attempted_pages:
+                continue
+
             page_url = build_page_url(
                 config.category_url,
                 page_number,
@@ -286,6 +357,8 @@ async def crawl_category(
                 )
             )
 
+        # 5. Fetch remaining pages concurrently.
+
         if tasks:
             remaining_results = (
                 await asyncio.gather(
@@ -297,25 +370,76 @@ async def crawl_category(
                 remaining_results
             )
 
+        # 6. Restore the original page order.
+
         page_results.sort(
             key=lambda result: (
                 result.page_number
             )
         )
 
+        successful_results = [
+            result
+            for result in page_results
+            if not result.error
+            and result.products
+        ]
+
+        if not successful_results:
+            raise RuntimeError(
+                "No page was successfully fetched."
+            )
+
+        # 7. Determine the standard page size.
+        #
+        # Every page except the last one is
+        # expected to have the same size.
+        #
+        # Do not rely exclusively on page 1,
+        # because it may have failed.
+
+        full_page_sizes = [
+            len(result.products)
+            for result in successful_results
+            if result.page_number < last_page
+        ]
+
+        if full_page_sizes:
+            page_size = max(
+                full_page_sizes
+            )
+
+        elif last_page == 1:
+            page_size = len(
+                successful_results[0].products
+            )
+
+        else:
+            raise RuntimeError(
+                "Cannot determine the standard "
+                "page size from the available pages."
+            )
+
+        print(
+            f"Detected page size: {page_size}"
+        )
+
+        # 8. Compute global product ranks.
+        #
+        # Preserve the original position even
+        # when one or more pages have failed.
+
         all_products: list[dict] = []
 
-        # Every page except the last one has the same size, so the
-        # rank stays exact even when a page could not be fetched.
-        page_size = len(first_products)
-
         for result in page_results:
+
             if result.error:
                 print(
                     f"[failed] "
                     f"page={result.page_number} "
                     f"error={result.error}"
                 )
+
                 continue
 
             print(
@@ -326,16 +450,37 @@ async def crawl_category(
             )
 
             offset = (
-                (result.page_number - 1) * page_size
+                (result.page_number - 1)
+                * page_size
             )
 
             all_products.extend(
-                {**product, "rank": offset + position}
+                {
+                    **product,
+                    "rank": offset + position,
+                }
                 for position, product in enumerate(
                     result.products,
                     start=1,
                 )
             )
+
+        # 9. Report crawl statistics.
+
+        failed_pages = sum(
+            1
+            for result in page_results
+            if result.error
+        )
+
+        print(
+            f"[summary] "
+            f"total_pages={last_page} "
+            f"successful_pages="
+            f"{len(successful_results)} "
+            f"failed_pages={failed_pages} "
+            f"products={len(all_products)}"
+        )
 
         return (
             all_products,
