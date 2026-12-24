@@ -4,13 +4,23 @@ This document records real data-quality issues observed in the Tunisianet source
 
 The raw source data is preserved as received in `scraping.raw_data`. Issues that can be solved by a deterministic rule are handled in the dbt staging model `stg_raw_data`. Ambiguous source information is documented and never guessed.
 
+The counts come from a crawl of 645 products of the category `701-ordinateur-de-bureau`.
+
+| ID | Issue | Products | Handling |
+|---|---|---:|---|
+| DQ-01 | Same name for different products | 70 products, 33 names | Product ID used as the key |
+| DQ-02 | Draft prefix `copie de` | 2 | Removed in `stg_raw_data` |
+| DQ-03 | URL and image of another product | 1 documented example | Documented, not corrected |
+| DQ-04 | Spaces and inch notation | 36 with repeated spaces, 4 with a non-breaking space, 45 with `''` | Normalized in `stg_raw_data` |
+| DQ-05 | Inconsistent brand names | 27 brands mapped | Cleaned with the `brand_mapping` seed |
+
 ---
 
 ## DQ-01 — Duplicate Product Names with Distinct IDs and Prices
 
 ### Observation
 
-Some products share exactly the same product name while having different product IDs and, in some cases, different prices.
+Some products share exactly the same product name while having different product IDs and, in some cases, different prices. In the crawl, 33 names are shared by 70 products.
 
 ### Example
 
@@ -145,7 +155,7 @@ The pipeline preserves both URLs exactly as provided by the source.
 
 It does not regenerate the product URL or image URL from the current product name, because doing so could create invalid links or introduce assumptions.
 
-The mismatch is therefore flagged as a source data-quality issue rather than automatically corrected.
+The mismatch is documented here and is not corrected. No column or test marks these products in the database.
 
 ### Evidence
 
@@ -181,6 +191,19 @@ Identical names do not match in comparisons, and a purely typographic edit on th
 
 The case of brand names is not consistent: `Asus`, `Aero` and `Bmax` are written differently from the brands' own spelling (`ASUS`, `AERO`, `BMAX`), and others are in capitals (`GIGABYTE`, `HIKVISION`). The PCs assembled by the shop, 131 products out of 645, have `tunisianet` as their brand.
 
+### Examples
+
+| Brand on the site | Brand in `product` |
+|---|---|
+| `Asus` | `ASUS` |
+| `Bmax` | `BMAX` |
+| `GIGABYTE` | `Gigabyte` |
+| `tunisianet` | `Tunisianet` |
+
+### Impact
+
+The same brand can be split into several groups in `analytics`, and brand names are displayed inconsistently.
+
 ### Handling
 
 The dbt seed `brand_mapping` gives the canonical name of each brand, matched without case sensitivity. A brand missing from the seed is upper-cased, so its variants are still grouped together.
@@ -210,11 +233,11 @@ The pipeline follows a raw-data preservation strategy:
 ```text
 Source data
     ↓
-Schema validation
+Schema validation (invalid records go to the reject file)
     ↓
 Raw storage without semantic correction
     ↓
-Data-quality detection
+Data-quality analysis
     ↓
 Deterministic downstream normalization
 ```
