@@ -1,0 +1,70 @@
+[2026-12-23 19:29:44] Pipeline started: d84987e7-088c-436e-a6e0-bc5a1e807a91
+[2026-12-23 19:29:44] Step: crawl
+[2026-12-23 19:30:11] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-23 19:30:11] Step: checks
+[2026-12-23 19:30:11] Step: ingest
+[2026-12-23 19:30:11] Step: dbt build
+[2026-12-23 19:30:23] Pipeline failed at step dbt build: Command '['dbt', 'build', '--project-dir', '/app/dbt', '--profiles-dir', '/app/dbt']' returned non-zero exit status 1.
+[2026-12-23 19:36:18] Pipeline started: 4270859c-8471-4d70-a4e2-b331b5d5bccd
+[2026-12-23 19:36:18] Step: crawl
+[2026-12-23 19:36:44] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-23 19:36:44] Step: checks
+[2026-12-23 19:36:44] Step: ingest
+[2026-12-23 19:36:44] Step: dbt build
+[2026-12-23 19:36:57] Pipeline failed at step dbt build: Command '['dbt', 'build', '--project-dir', '/app/dbt', '--profiles-dir', '/app/dbt']' returned non-zero exit status 1.
+[2026-12-23 19:40:22] Pipeline started: ae561eab-e7fd-49d8-b65e-07a8167155a5
+[2026-12-23 19:40:22] Step: crawl
+[2026-12-23 19:40:50] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-23 19:40:50] Step: checks
+[2026-12-23 19:40:50] Step: ingest
+[2026-12-23 19:40:50] Step: dbt build
+[2026-12-23 19:40:59] Pipeline succeeded: ae561eab-e7fd-49d8-b65e-07a8167155a5
+[2026-12-23 20:00:03] Pipeline started: 4e270d90-4fe7-4915-b25a-94bf5023f1b9
+[2026-12-23 20:00:03] Step: crawl
+[2026-12-23 20:00:29] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-23 20:00:29] Step: checks
+[2026-12-23 20:00:29] Step: ingest
+[2026-12-23 20:00:29] Step: dbt build
+[2026-12-23 20:00:39] Pipeline succeeded: 4e270d90-4fe7-4915-b25a-94bf5023f1b9
+[2026-12-23 22:00:03] Pipeline started: d74605b6-5ff2-4896-a273-a5b38f5b115c
+[2026-12-23 22:00:03] Step: crawl
+[2026-12-23 22:00:35] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-23 22:00:35] Step: checks
+[2026-12-23 22:00:35] Step: ingest
+[2026-12-23 22:00:35] Step: dbt build
+[2026-12-23 22:00:44] Pipeline succeeded: d74605b6-5ff2-4896-a273-a5b38f5b115c
+[2026-12-24 00:00:03] Pipeline started: d59852af-c496-4ed5-a952-abb6a999ad6f
+[2026-12-24 00:00:03] Step: crawl
+[2026-12-24 00:00:32] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-24 00:00:32] Step: checks
+[2026-12-24 00:00:32] Step: ingest
+[2026-12-24 00:00:32] Step: dbt build
+[2026-12-24 00:00:44] Pipeline succeeded: d59852af-c496-4ed5-a952-abb6a999ad6f
+[2026-12-24 02:00:02] Pipeline started: 56462c34-71a5-440b-899c-3e3fd2c11817
+[2026-12-24 02:00:02] Step: crawl
+[2026-12-24 02:00:27] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-24 02:00:27] Step: checks
+[2026-12-24 02:00:27] Step: ingest
+[2026-12-24 02:00:28] Step: dbt build
+[2026-12-24 02:00:36] Pipeline succeeded: 56462c34-71a5-440b-899c-3e3fd2c11817
+[2026-12-24 04:00:02] Pipeline started: 56c587b9-8169-4d6a-8bf0-66b2a33b792d
+[2026-12-24 04:00:02] Step: crawl
+[2026-12-24 04:00:31] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-24 04:00:31] Step: checks
+[2026-12-24 04:00:31] Step: ingest
+[2026-12-24 04:00:31] Step: dbt build
+[2026-12-24 04:00:39] Pipeline succeeded: 56c587b9-8169-4d6a-8bf0-66b2a33b792d
+[2026-12-24 06:00:02] Pipeline started: c6a8a7d8-7a87-444f-801a-b4c100816f38
+[2026-12-24 06:00:02] Step: crawl
+[2026-12-24 06:00:31] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-24 06:00:31] Step: checks
+[2026-12-24 06:00:31] Step: ingest
+[2026-12-24 06:00:31] Step: dbt build
+[2026-12-24 06:00:40] Pipeline succeeded: c6a8a7d8-7a87-444f-801a-b4c100816f38
+[2026-12-24 08:00:01] Pipeline started: 158daddd-0593-48e3-a194-9ad52e12afb5
+[2026-12-24 08:00:01] Step: crawl
+[2026-12-24 08:00:27] Products: 645 valid, 0 rejected - pages: 27, 0 failed
+[2026-12-24 08:00:27] Step: checks
+[2026-12-24 08:00:27] Step: ingest
+[2026-12-24 08:00:27] Step: dbt build
+[2026-12-24 08:00:36] Pipeline succeeded: 158daddd-0593-48e3-a194-9ad52e12afb5
