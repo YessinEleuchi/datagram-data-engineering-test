@@ -10,3 +10,8 @@ dbt/target
 dbt/logs
 *.md
 *.pdf
+
+submission/
+**/*.dump
+**/*.sql.gz
+**/*.zip
